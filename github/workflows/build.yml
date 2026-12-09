@@ -7,27 +7,35 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: macos-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Theos
-        uses: theos/setup-theos@v1
-        with:
-          sdk-version: '16.5'
+      - name: Install build tools
+        run: brew install ldid dpkg
+
+      - name: Setup Theos and iOS SDK
+        run: |
+          THEOS_DIR="$HOME/theos"
+          echo "THEOS=$THEOS_DIR" >> "$GITHUB_ENV"
+          git clone --recursive --depth 1 https://github.com/theos/theos.git "$THEOS_DIR"
+          mkdir -p "$THEOS_DIR/sdks"
+          curl -fSL "https://github.com/theos/sdks/releases/latest/download/iPhoneOS16.5.sdk.tar.xz" -o /tmp/iPhoneOS16.5.sdk.tar.xz
+          tar -xf /tmp/iPhoneOS16.5.sdk.tar.xz -C "$THEOS_DIR/sdks"
 
       - name: Build rootless deb & dylib
         run: make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
 
-      - name: Upload .deb
-        uses: actions/upload-artifact@v4
-        with:
-          name: 420mode-deb
-          path: packages/*.deb
+      - name: Collect artifacts
+        run: |
+          mkdir -p dist
+          cp packages/*.deb dist/ || true
+          find .theos/obj -maxdepth 3 -name "*.dylib" -exec cp -f {} dist/ \;
+          ls -la dist
 
-      - name: Upload .dylib (for ESign / Feather)
+      - name: Upload 420mode (.deb & .dylib)
         uses: actions/upload-artifact@v4
         with:
-          name: 420mode-dylib
-          path: .theos/obj/**/*.dylib
+          name: 420mode-build
+          path: dist/*
