@@ -1,8 +1,8 @@
 Package: com.420.spotify
 Name: 420
-Version: 3.0.0
+Version: 4.0.0
 Architecture: iphoneos-arm
-Description: 420 — Ultimate Spotify Mod (Themes, OLED, Liquid Glass, Anti-Ads, Tools)
+Description: 420 — Liquid Glass Apple Music UI, Interactive Dock Lens, Lyrics Presets & Playback Tools
 Maintainer: 420
 Author: 420
 Section: Tweaks
