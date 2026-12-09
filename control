@@ -1,0 +1,9 @@
+Package: com.420mode.spotify
+Name: 420mode
+Version: 1.0.0
+Architecture: iphoneos-arm
+Description: Apple Music UI style mod for Spotify
+Maintainer: 420mode
+Author: 420mode
+Section: Tweaks
+Depends: mobilesubstrate (>= 0.9.5000)
