@@ -2,6 +2,9 @@
 #import <QuartzCore/QuartzCore.h>
 #import <Foundation/Foundation.h>
 #import <objc/runtime.h>
+#import <stdlib.h>
+#import <string.h>
+#import <math.h>
 
 #pragma mark - Settings Keys & Session Counters
 
@@ -504,7 +507,7 @@ static NSString *M420FormattedCacheSize(void) {
 }
 @end
 
-#pragma mark - Sub-Settings: Lyrics (Live Preview + Style Chips!)
+#pragma mark - Sub-Settings: Lyrics (Live Preview + Style Chips)
 
 @interface Mod420LyricsVC : UITableViewController
 @property (nonatomic, strong) UILabel *previewActiveLine;
@@ -612,9 +615,9 @@ static NSString *M420FormattedCacheSize(void) {
 
     CGFloat baseSize = 24.0;
     UIFontWeight weight = UIFontWeightBold;
-    if (preset == 1) { baseSize = 29.0; weight = UIFontWeightHeavy; }       // Large
-    else if (preset == 2) { baseSize = 20.0; weight = UIFontWeightSemibold; } // Compact
-    else if (preset == 3) { baseSize = 22.0; weight = UIFontWeightMedium; }   // Calm
+    if (preset == 1) { baseSize = 29.0; weight = UIFontWeightHeavy; }
+    else if (preset == 2) { baseSize = 20.0; weight = UIFontWeightSemibold; }
+    else if (preset == 3) { baseSize = 22.0; weight = UIFontWeightMedium; }
 
     self.previewActiveLine.font = [UIFont systemFontOfSize:baseSize * scale weight:weight];
     self.previewNextLine.font = [UIFont systemFontOfSize:(baseSize - 2.0) * scale weight:weight];
@@ -721,7 +724,7 @@ static NSString *M420FormattedCacheSize(void) {
 }
 - (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
     if (s == 1) {
-        return @"На самых новых сборках Spotify (9.x) сервер может дополнительно проверять Protobuf-лицензию. Для 100% On-Demand на Free-аккаунте можно вшить 420.dylib вместе с EeveeSpotify.dylib.";
+        return @"На самых новых сборках Spotify (9.x) сервер может дополнительно проверять Protobuf-лицензию. Для 100% On-Demand на Free-аккаунте можно вшить Mode420.dylib вместе с EeveeSpotify.dylib.";
     }
     return nil;
 }
@@ -853,7 +856,7 @@ static NSString *M420FormattedCacheSize(void) {
 }
 @end
 
-#pragma mark - Main Settings Hub: «420» (Vitrine / Apple Settings Style)
+#pragma mark - Main Settings Hub: 420
 
 @interface Mod420MainSettingsVC : UITableViewController
 @end
@@ -1416,4 +1419,680 @@ static const void *kM420DockAssocKey = &kM420DockAssocKey;
              usingSpringWithDamping:0.70
               initialSpringVelocity:0.6
                             options:UIViewAnimationOptionAllowUserInteraction
-                         animations
+                         animations:^{
+            self.lensBlur.alpha = 0.24;
+            self.lensView.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.32].CGColor;
+        } completion:nil];
+        [self moveLensToIndex:hovered animated:YES];
+        [self activateTabAtIndex:hovered];
+    }
+}
+
+@end
+
+static Mod420GlassDockController *M420AttachDockIfNeeded(UIView *bar) {
+    if (!bar) return nil;
+    Mod420GlassDockController *ctrl = objc_getAssociatedObject(bar, kM420DockAssocKey);
+    if (!ctrl) {
+        ctrl = [[Mod420GlassDockController alloc] initWithTabBar:bar];
+        objc_setAssociatedObject(bar, kM420DockAssocKey, ctrl, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    return ctrl;
+}
+
+#pragma mark - Cached Class Role Classifier (Zero-Lag UI Styling)
+
+static NSInteger M420ClassRole(Class cls) {
+    static NSMutableDictionary<NSString *, NSNumber *> *cache = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{ cache = [NSMutableDictionary dictionary]; });
+
+    NSString *name = NSStringFromClass(cls);
+    NSNumber *cached = cache[name];
+    if (cached) return cached.integerValue;
+
+    NSInteger role = 0; // 1 = custom tabBar, 2 = miniPlayer
+    NSString *low = name.lowercaseString;
+    if (![low hasPrefix:@"mod420"] && ![low hasPrefix:@"_ui"] && ![low hasPrefix:@"ui"]) {
+        if ([low containsString:@"tabbar"] && ![low containsString:@"item"] && ![low containsString:@"controller"] && ![low containsString:@"button"]) {
+            role = 1;
+        } else if (([low containsString:@"nowplayingbar"] ||
+                    [low containsString:@"miniplayer"] ||
+                    [low containsString:@"playbar"]) &&
+                   ![low containsString:@"controller"] &&
+                   ![low containsString:@"button"] &&
+                   ![low containsString:@"label"]) {
+            role = 2;
+        }
+    }
+    cache[name] = @(role);
+    return role;
+}
+
+static void M420StyleCapsuleMiniPlayer(UIView *view) {
+    if (!M420Bool(k420Enabled, YES) || !M420Bool(k420CapsuleMiniPlayer, YES)) return;
+    CGFloat w = view.bounds.size.width;
+    CGFloat h = view.bounds.size.height;
+    if (w < 240.0 || h < 44.0 || h > 84.0) return;
+
+    CGFloat radius = MIN(h / 2.0, 28.0);
+    view.layer.cornerRadius = radius;
+    view.layer.cornerCurve = kCACornerCurveContinuous;
+    view.layer.borderWidth = 0.8;
+    view.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.20].CGColor;
+    view.backgroundColor = [UIColor colorWithWhite:0.08 alpha:0.45];
+
+    if (M420Bool(k420MiniPlayerGlow, YES)) {
+        view.layer.shadowColor = M420AccentColor().CGColor;
+        view.layer.shadowOpacity = 0.28;
+        view.layer.shadowRadius = 14.0;
+        view.layer.shadowOffset = CGSizeMake(0, 4);
+    } else {
+        view.layer.shadowOpacity = 0.0;
+    }
+
+    UIVisualEffectView *blur = (UIVisualEffectView *)[view viewWithTag:420201];
+    if (!blur) {
+        blur = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:M420BlurStyle()]];
+        blur.tag = 420201;
+        blur.userInteractionEnabled = NO;
+        blur.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        blur.clipsToBounds = YES;
+        [view insertSubview:blur atIndex:0];
+    }
+    blur.frame = view.bounds;
+    blur.layer.cornerRadius = radius;
+    blur.layer.cornerCurve = kCACornerCurveContinuous;
+}
+
+#pragma mark - Lyrics Live Styler
+
+static BOOL M420IsLyricsVC(UIViewController *vc) {
+    if (!vc || M420IsOwnController(vc)) return NO;
+    NSString *cls = NSStringFromClass([vc class]).lowercaseString;
+    return ([cls containsString:@"lyrics"] && ![cls containsString:@"settings"]);
+}
+
+static void M420ApplyLyricsStylingToTree(UIView *view, NSInteger depth) {
+    if (!view || depth > 7) return;
+    if ([view isKindOfClass:[UILabel class]]) {
+        UILabel *lbl = (UILabel *)view;
+        if (lbl.font.pointSize >= 16.0 && lbl.text.length > 0) {
+            NSInteger preset = M420Int(k420LyricsPreset, 0);
+            CGFloat scale = M420Float(k420LyricsScale, 1.05);
+            UIFontWeight weight = UIFontWeightBold;
+            CGFloat targetScale = scale;
+            if (preset == 1) { weight = UIFontWeightHeavy; targetScale = scale * 1.15; }
+            else if (preset == 2) { weight = UIFontWeightSemibold; targetScale = scale * 0.90; }
+            else if (preset == 3) { weight = UIFontWeightMedium; targetScale = scale * 0.96; }
+
+            CGFloat clampedSize = MAX(17.0, MIN(38.0, 22.0 * targetScale));
+            lbl.font = [UIFont systemFontOfSize:clampedSize weight:weight];
+            lbl.textAlignment = M420Bool(k420LyricsCenter, NO) ? NSTextAlignmentCenter : NSTextAlignmentLeft;
+
+            CGFloat white = 0, alpha = 1.0;
+            BOOL isBright = NO;
+            if ([lbl.textColor getWhite:&white alpha:&alpha]) {
+                isBright = (white > 0.85 && alpha > 0.80);
+            }
+            if (isBright && M420Bool(k420LyricsGlow, YES)) {
+                lbl.layer.shadowColor = [UIColor whiteColor].CGColor;
+                lbl.layer.shadowRadius = 7.0;
+                lbl.layer.shadowOpacity = 0.45;
+                lbl.layer.shadowOffset = CGSizeZero;
+            } else {
+                lbl.layer.shadowOpacity = 0.0;
+                if (!isBright && M420Bool(k420LyricsDimInactive, YES)) {
+                    lbl.alpha = 0.42;
+                }
+            }
+        }
+    }
+    for (UIView *sub in view.subviews) {
+        M420ApplyLyricsStylingToTree(sub, depth + 1);
+    }
+}
+
+#pragma mark - Settings Injection & Premium Upsell Blocker
+
+static BOOL M420IsSpotifySettingsVC(UIViewController *vc) {
+    if (!vc || M420IsOwnController(vc)) return NO;
+    NSString *cls = NSStringFromClass([vc class]).lowercaseString;
+    if ([cls containsString:@"settings"] &&
+        ![cls containsString:@"navigation"] &&
+        ![cls containsString:@"alert"] &&
+        ![cls containsString:@"popover"]) {
+        return YES;
+    }
+    NSString *title = (vc.navigationItem.title ?: vc.title).lowercaseString;
+    if (title && ([title isEqualToString:@"settings"] ||
+                  [title isEqualToString:@"настройки"] ||
+                  [title isEqualToString:@"параметры"] ||
+                  [title isEqualToString:@"settings and privacy"] ||
+                  [title isEqualToString:@"настройки и конфиденциальность"])) {
+        return YES;
+    }
+    return NO;
+}
+
+static UITableView *M420FindTableView(UIView *view, NSInteger depth) {
+    if (!view || depth > 3) return nil;
+    if ([view isKindOfClass:[UITableView class]]) return (UITableView *)view;
+    for (UIView *sub in view.subviews) {
+        UITableView *found = M420FindTableView(sub, depth + 1);
+        if (found) return found;
+    }
+    return nil;
+}
+
+static BOOL M420IsUpsellClass(UIViewController *vc) {
+    if (!vc || M420IsOwnController(vc) || M420IsSpotifySettingsVC(vc)) return NO;
+    NSString *cls = NSStringFromClass([vc class]).lowercaseString;
+    return ([cls containsString:@"upsell"] ||
+            [cls containsString:@"paywall"] ||
+            [cls containsString:@"premiumsheet"] ||
+            [cls containsString:@"premiummodal"] ||
+            [cls containsString:@"freeupsell"] ||
+            [cls containsString:@"pickandshufflemodal"]);
+}
+
+static BOOL M420ViewContainsUpsellText(UIView *view, NSInteger depth) {
+    if (!view || depth > 6) return NO;
+    NSString *text = nil;
+    if ([view isKindOfClass:[UILabel class]]) text = ((UILabel *)view).text.lowercaseString;
+    else if ([view isKindOfClass:[UIButton class]]) text = ((UIButton *)view).currentTitle.lowercaseString;
+
+    if (text.length > 0) {
+        if ([text containsString:@"хочешь управлять порядком треков"] ||
+            [text containsString:@"управляй очередью треков"] ||
+            [text containsString:@"получить premium"] ||
+            [text containsString:@"попробовать premium"] ||
+            [text containsString:@"месяца за 0"] ||
+            [text containsString:@"месяцев за 0"] ||
+            [text containsString:@"get premium"] ||
+            [text containsString:@"try premium"] ||
+            [text containsString:@"upgrade to premium"] ||
+            [text containsString:@"discover premium"]) {
+            return YES;
+        }
+    }
+    for (UIView *sub in view.subviews) {
+        if (M420ViewContainsUpsellText(sub, depth + 1)) return YES;
+    }
+    return NO;
+}
+
+static UIView *M420BuildSettingsBanner(CGFloat width) {
+    UIColor *accent = M420AccentColor();
+    UIView *container = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 82.0)];
+    container.tag = 42098;
+
+    UIView *card = [[UIView alloc] initWithFrame:CGRectMake(16.0, 10.0, width - 32.0, 62.0)];
+    card.tag = 42097;
+    card.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+    card.backgroundColor = [UIColor colorWithWhite:0.13 alpha:0.95];
+    card.layer.cornerRadius = 16.0;
+    card.layer.cornerCurve = kCACornerCurveContinuous;
+    card.layer.borderWidth = 0.9;
+    card.layer.borderColor = [accent colorWithAlphaComponent:0.65].CGColor;
+
+    UIImageView *icon = [[UIImageView alloc] initWithFrame:CGRectMake(14.0, 15.0, 32.0, 32.0)];
+    icon.image = M420BadgeIcon(@"sparkles", accent);
+    [card addSubview:icon];
+
+    UILabel *titleLabel = [[UILabel alloc] initWithFrame:CGRectMake(58.0, 11.0, width - 120.0, 21.0)];
+    titleLabel.text = @"420";
+    titleLabel.font = [UIFont systemFontOfSize:17.0 weight:UIFontWeightBold];
+    titleLabel.textColor = [UIColor whiteColor];
+    titleLabel.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+
+    UILabel *subLabel = [[UILabel alloc] initWithFrame:CGRectMake(58.0, 33.0, width - 120.0, 16.0)];
+    subLabel.text = @"Liquid Glass UI, Lyrics, темы и антиреклама";
+    subLabel.font = [UIFont systemFontOfSize:12.0 weight:UIFontWeightRegular];
+    subLabel.textColor = [UIColor colorWithWhite:0.70 alpha:1.0];
+    subLabel.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+
+    UILabel *chevron = [[UILabel alloc] initWithFrame:CGRectMake(width - 54.0, 18.0, 14.0, 26.0)];
+    chevron.text = @"›";
+    chevron.font = [UIFont systemFontOfSize:24.0 weight:UIFontWeightLight];
+    chevron.textColor = [UIColor colorWithWhite:0.55 alpha:1.0];
+    chevron.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
+
+    [card addSubview:titleLabel];
+    [card addSubview:subLabel];
+    [card addSubview:chevron];
+    [container addSubview:card];
+
+    UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc]
+        initWithTarget:[Mod420Presenter shared]
+                action:@selector(openSettings)];
+    [card addGestureRecognizer:tap];
+    card.userInteractionEnabled = YES;
+    return container;
+}
+
+%hook UIViewController
+
+- (void)presentViewController:(UIViewController *)vcToPresent animated:(BOOL)flag completion:(void (^)(void))completion {
+    if (M420Bool(k420HideUpsells, YES) && M420IsUpsellClass(vcToPresent)) {
+        gM420BlockedUpsellsCount += 1;
+        if (completion) completion();
+        return;
+    }
+    %orig;
+}
+
+- (void)viewDidAppear:(BOOL)animated {
+    %orig;
+    M420ApplyKeepAwake();
+    [[Mod420Presenter shared] syncFloatingButton];
+
+    if (M420IsOwnController(self)) return;
+
+    if (M420Bool(k420HideUpsells, YES) && self.presentingViewController != nil && !M420IsSpotifySettingsVC(self)) {
+        if (M420IsUpsellClass(self) || M420ViewContainsUpsellText(self.view, 0)) {
+            gM420BlockedUpsellsCount += 1;
+            [self dismissViewControllerAnimated:NO completion:nil];
+            return;
+        }
+    }
+
+    if (M420Bool(k420Enabled, YES) && M420IsLyricsVC(self)) {
+        M420ApplyLyricsStylingToTree(self.view, 0);
+    }
+
+    if (!M420IsSpotifySettingsVC(self)) return;
+
+    if (self.navigationItem.rightBarButtonItem.tag != 42099) {
+        UIBarButtonItem *btn = [[UIBarButtonItem alloc]
+            initWithTitle:@"420"
+                    style:UIBarButtonItemStylePlain
+                   target:[Mod420Presenter shared]
+                   action:@selector(openSettings)];
+        btn.tag = 42099;
+        btn.tintColor = M420AccentColor();
+        self.navigationItem.rightBarButtonItem = btn;
+    }
+
+    UITableView *tv = M420FindTableView(self.view, 0);
+    if (tv && !tv.tableHeaderView) {
+        CGFloat w = tv.bounds.size.width > 0 ? tv.bounds.size.width : UIScreen.mainScreen.bounds.size.width;
+        tv.tableHeaderView = M420BuildSettingsBanner(w);
+    }
+}
+
+- (void)viewDidLayoutSubviews {
+    %orig;
+    if (M420Bool(k420Enabled, YES) && M420IsLyricsVC(self)) {
+        M420ApplyLyricsStylingToTree(self.view, 0);
+    }
+}
+
+%end
+
+#pragma mark - Anti-Ads & Protobuf Patcher
+
+static BOOL M420IsAdURL(NSURL *url) {
+    if (!url || !M420Bool(k420NoAds, YES)) return NO;
+    NSString *abs = url.absoluteString.lowercaseString;
+    if (!abs) return NO;
+    return ([abs containsString:@"/ad-logic/"] ||
+            [abs containsString:@"/ads/v"] ||
+            [abs containsString:@"/ad-event"] ||
+            [abs containsString:@"/sponsored"] ||
+            [abs containsString:@"ads-fa.spotify.com"] ||
+            [abs containsString:@"adeventtracker.spotify.com"] ||
+            [abs containsString:@"audio-ak-spotify-com.akamaized.net/ad"] ||
+            [abs containsString:@"video-ak-spotify-com.akamaized.net/ad"] ||
+            [abs containsString:@"doubleclick.net"] ||
+            [abs containsString:@"googlesyndication.com"] ||
+            [abs containsString:@"moatads.com"] ||
+            [abs containsString:@"pubads.g.doubleclick"]);
+}
+
+static BOOL M420IsBootstrapOrUcsURL(NSURL *url) {
+    if (!url) return NO;
+    NSString *abs = url.absoluteString.lowercaseString;
+    if (!abs) return NO;
+    return ([abs containsString:@"/bootstrap/v1/bootstrap"] ||
+            [abs containsString:@"/user-customization-service/v1/customize"]);
+}
+
+static void M420PatchProtoFlag(NSMutableData *data, const char *key, BOOL targetVal) {
+    if (!data || data.length < 10) return;
+    size_t keyLen = strlen(key);
+    if (keyLen == 0 || keyLen > 120) return;
+    uint8_t *bytes = (uint8_t *)data.mutableBytes;
+    NSUInteger len = data.length;
+    if (len < keyLen + 7) return;
+
+    for (NSUInteger i = 0; i <= len - (keyLen + 7); i++) {
+        if (bytes[i] == 0x0A && bytes[i + 1] == (uint8_t)keyLen &&
+            memcmp(bytes + i + 2, key, keyLen) == 0) {
+            NSUInteger pos = i + 2 + keyLen;
+            if (pos + 4 < len && bytes[pos] == 0x12) {
+                uint8_t subLen = bytes[pos + 1];
+                if (subLen == 0x02 && pos + 3 < len && bytes[pos + 2] == 0x10) {
+                    bytes[pos + 3] = targetVal ? 0x01 : 0x00;
+                } else if (subLen == 0x03 && pos + 4 < len &&
+                           bytes[pos + 2] == 0x22 && bytes[pos + 3] == 0x01 &&
+                           (bytes[pos + 4] == '0' || bytes[pos + 4] == '1')) {
+                    bytes[pos + 4] = targetVal ? '1' : '0';
+                }
+            }
+        }
+    }
+}
+
+static void M420PatchAllProtoFlags(NSMutableData *data) {
+    gM420PatchedPacketsCount += 1;
+    if (M420Bool(k420NoAds, YES)) {
+        M420PatchProtoFlag(data, "ads", NO);
+        M420PatchProtoFlag(data, "ad-formats-preroll-video", NO);
+        M420PatchProtoFlag(data, "ad-formats-audio", NO);
+        M420PatchProtoFlag(data, "nft-disabled", YES);
+    }
+    if (M420Bool(k420OnDemand, YES)) {
+        M420PatchProtoFlag(data, "on-demand", YES);
+        M420PatchProtoFlag(data, "unrestricted", YES);
+        M420PatchProtoFlag(data, "shuffle", NO);
+        M420PatchProtoFlag(data, "shuffle-restricted", NO);
+        M420PatchProtoFlag(data, "pick-and-shuffle", NO);
+        M420PatchProtoFlag(data, "disable-blocked-track-cap", YES);
+        M420PatchProtoFlag(data, "high-bitrate", YES);
+        M420PatchProtoFlag(data, "mobile-login", YES);
+    }
+}
+
+static NSMutableSet *M420SwizzledMethods(void) {
+    static NSMutableSet *set = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{ set = [NSMutableSet set]; });
+    return set;
+}
+
+static void M420HookSessionDelegateClass(Class cls) {
+    if (!cls) return;
+    @synchronized(M420SwizzledMethods()) {
+        SEL sel = @selector(URLSession:dataTask:didReceiveData:);
+        Method m = class_getInstanceMethod(cls, sel);
+        if (!m) return;
+        NSValue *key = [NSValue valueWithPointer:m];
+        if ([M420SwizzledMethods() containsObject:key]) return;
+        [M420SwizzledMethods() addObject:key];
+
+        IMP origIMP = method_getImplementation(m);
+        typedef void (*OrigFunc)(id, SEL, NSURLSession *, NSURLSessionDataTask *, NSData *);
+        OrigFunc origFn = (OrigFunc)origIMP;
+
+        id block = ^(id selfObj, NSURLSession *session, NSURLSessionDataTask *dataTask, NSData *data) {
+            NSURL *url = dataTask.originalRequest.URL ?: dataTask.currentRequest.URL;
+            if (M420IsAdURL(url)) {
+                gM420BlockedAdsCount += 1;
+                [dataTask cancel];
+                return;
+            }
+            NSData *outData = data;
+            if (M420IsBootstrapOrUcsURL(url) && data.length > 0) {
+                NSMutableData *patched = [data mutableCopy];
+                M420PatchAllProtoFlags(patched);
+                outData = patched;
+            }
+            origFn(selfObj, sel, session, dataTask, outData);
+        };
+        method_setImplementation(m, imp_implementationWithBlock(block));
+    }
+}
+
+%hook NSURLSession
+
++ (NSURLSession *)sessionWithConfiguration:(NSURLSessionConfiguration *)configuration
+                                  delegate:(id<NSURLSessionDelegate>)delegate
+                             delegateQueue:(NSOperationQueue *)queue {
+    if (delegate) M420HookSessionDelegateClass([delegate class]);
+    return %orig;
+}
+
+- (NSURLSessionDataTask *)dataTaskWithRequest:(NSURLRequest *)request
+                            completionHandler:(void (^)(NSData *data, NSURLResponse *response, NSError *error))completionHandler {
+    if (M420IsAdURL(request.URL)) {
+        gM420BlockedAdsCount += 1;
+        NSURLRequest *blocked = [NSURLRequest requestWithURL:[NSURL URLWithString:@"https://127.0.0.1/blocked"]];
+        NSURLSessionDataTask *task = %orig(blocked, completionHandler);
+        [task cancel];
+        return task;
+    }
+    if (M420IsBootstrapOrUcsURL(request.URL) && completionHandler) {
+        void (^wrapped)(NSData *, NSURLResponse *, NSError *) = ^(NSData *data, NSURLResponse *response, NSError *error) {
+            NSData *outData = data;
+            if (data.length > 0 && !error) {
+                NSMutableData *patched = [data mutableCopy];
+                M420PatchAllProtoFlags(patched);
+                outData = patched;
+            }
+            completionHandler(outData, response, error);
+        };
+        return %orig(request, wrapped);
+    }
+    return %orig;
+}
+
+- (NSURLSessionDataTask *)dataTaskWithRequest:(NSURLRequest *)request {
+    if (M420IsAdURL(request.URL)) {
+        gM420BlockedAdsCount += 1;
+        NSURLRequest *blocked = [NSURLRequest requestWithURL:[NSURL URLWithString:@"https://127.0.0.1/blocked"]];
+        NSURLSessionDataTask *task = %orig(blocked);
+        [task cancel];
+        return task;
+    }
+    return %orig;
+}
+
+%end
+
+static NSString *M420OverrideProductState(NSString *key) {
+    if (![key isKindOfClass:[NSString class]]) return nil;
+    if (M420Bool(k420NoAds, YES)) {
+        if ([key isEqualToString:@"ads"] ||
+            [key isEqualToString:@"ad-formats-preroll-video"] ||
+            [key isEqualToString:@"ad-formats-audio"]) return @"0";
+    }
+    if (M420Bool(k420OnDemand, YES)) {
+        if ([key isEqualToString:@"type"] || [key isEqualToString:@"catalogue"]) return @"premium";
+        if ([key isEqualToString:@"on-demand"] || [key isEqualToString:@"disable-blocked-track-cap"]) return @"1";
+        if ([key isEqualToString:@"shuffle"] ||
+            [key isEqualToString:@"shuffle-restricted"] ||
+            [key isEqualToString:@"pick-and-shuffle"]) return @"0";
+        if ([key isEqualToString:@"streaming-rules"]) return @"";
+    }
+    return nil;
+}
+
+%hook SPTProductState
+- (NSString *)stringForKey:(NSString *)key { return M420OverrideProductState(key) ?: %orig; }
+- (id)objectForKeyedSubscript:(id)key { return M420OverrideProductState(key) ?: %orig; }
+%end
+
+%hook SPTCoreProductState
+- (NSString *)stringForKey:(NSString *)key { return M420OverrideProductState(key) ?: %orig; }
+%end
+
+%hook SPTPlayerRestrictions
+- (NSSet *)disallowSkippingNextReasons { return M420Bool(k420UnlimitedSkips, YES) ? [NSSet set] : %orig; }
+- (NSSet *)disallowSkippingPrevReasons { return M420Bool(k420UnlimitedSkips, YES) ? [NSSet set] : %orig; }
+- (NSSet *)disallowSeekingReasons { return M420Bool(k420UnlimitedSkips, YES) ? [NSSet set] : %orig; }
+- (NSSet *)disallowPeekingNextReasons { return M420Bool(k420UnlimitedSkips, YES) ? [NSSet set] : %orig; }
+- (NSSet *)disallowPeekingPrevReasons { return M420Bool(k420UnlimitedSkips, YES) ? [NSSet set] : %orig; }
+- (NSSet *)disallowTogglingRepeatContextReasons { return M420Bool(k420UnlimitedSkips, YES) ? [NSSet set] : %orig; }
+- (NSSet *)disallowTogglingRepeatTrackReasons { return M420Bool(k420UnlimitedSkips, YES) ? [NSSet set] : %orig; }
+- (NSSet *)disallowTogglingShuffleReasons { return M420Bool(k420OnDemand, YES) ? [NSSet set] : %orig; }
+%end
+
+%hook SPTAdsManager
+- (BOOL)isAdPlaying { return M420Bool(k420NoAds, YES) ? NO : %orig; }
+%end
+
+#pragma mark - Global UI Hooks (Liquid Glass, OLED, Themes, Shake)
+
+%hook UIWindow
+
+- (void)didMoveToSuperview {
+    %orig;
+    if (M420Bool(k420Enabled, YES)) self.tintColor = M420AccentColor();
+}
+
+- (void)makeKeyAndVisible {
+    %orig;
+    if (M420Bool(k420Enabled, YES)) self.tintColor = M420AccentColor();
+    [[Mod420Presenter shared] syncFloatingButton];
+}
+
+- (void)motionEnded:(UIEventSubtype)motion withEvent:(UIEvent *)event {
+    %orig;
+    if (motion == UIEventSubtypeMotionShake && M420Bool(k420ShakeMenu, YES)) {
+        M420FireImpactHaptic();
+        [[Mod420Presenter shared] openSettings];
+    }
+}
+
+%end
+
+%hook UITabBar
+
+- (void)layoutSubviews {
+    %orig;
+    if (!M420Bool(k420Enabled, YES)) return;
+
+    self.tintColor = M420AccentColor();
+    self.unselectedItemTintColor = [UIColor colorWithWhite:0.68 alpha:1.0];
+    if (M420Bool(k420FloatingTabBar, YES)) {
+        self.translucent = YES;
+        self.backgroundImage = [UIImage new];
+        self.shadowImage = [UIImage new];
+        self.backgroundColor = [UIColor clearColor];
+        for (UIView *sub in self.subviews) {
+            if ([NSStringFromClass([sub class]) containsString:@"BarBackground"]) {
+                sub.alpha = 0.0;
+            }
+        }
+    }
+    Mod420GlassDockController *dock = M420AttachDockIfNeeded(self);
+    [dock layout];
+}
+
+- (void)setSelectedItem:(UITabBarItem *)selectedItem {
+    %orig;
+    Mod420GlassDockController *dock = objc_getAssociatedObject(self, kM420DockAssocKey);
+    if (dock && selectedItem) {
+        NSUInteger idx = [self.items indexOfObject:selectedItem];
+        if (idx != NSNotFound) {
+            [dock moveLensToIndex:(NSInteger)idx animated:YES];
+        }
+    }
+}
+
+%end
+
+%hook UIView
+
+- (void)setBackgroundColor:(UIColor *)backgroundColor {
+    if (M420Bool(k420Enabled, YES) && backgroundColor && self.tag < 42000) {
+        if (M420Bool(k420RecolorGreen, YES) && M420IsSpotifyGreen(backgroundColor)) {
+            %orig(M420AccentColor());
+            return;
+        }
+    }
+    %orig;
+}
+
+- (void)layoutSubviews {
+    %orig;
+    if (!M420Bool(k420Enabled, YES) || self.tag >= 42000) return;
+
+    NSInteger role = M420ClassRole([self class]);
+    if (role == 1 && self.bounds.size.width > 260.0 && self.bounds.size.height >= 48.0 && self.bounds.size.height <= 120.0) {
+        if (M420Bool(k420FloatingTabBar, YES)) {
+            self.backgroundColor = [UIColor clearColor];
+            Mod420GlassDockController *dock = M420AttachDockIfNeeded(self);
+            [dock layout];
+        }
+    } else if (role == 2) {
+        M420StyleCapsuleMiniPlayer(self);
+    }
+}
+
+- (void)didMoveToWindow {
+    %orig;
+    if (!self.window || !M420Bool(k420Enabled, YES) || self.tag >= 42000) return;
+    if (M420Bool(k420OLEDBlack, NO) && M420IsSpotifyDarkGray(self.backgroundColor)) {
+        BOOL large = (self.bounds.size.width > 280.0 && self.bounds.size.height > 120.0);
+        if (large || [self isKindOfClass:[UITableView class]] || [self isKindOfClass:[UICollectionView class]]) {
+            self.backgroundColor = [UIColor blackColor];
+        }
+    }
+}
+
+%end
+
+%hook UIButton
+
+- (void)setTintColor:(UIColor *)tintColor {
+    if (M420Bool(k420Enabled, YES) && M420Bool(k420RecolorGreen, YES) && M420IsSpotifyGreen(tintColor)) {
+        %orig(M420AccentColor());
+        return;
+    }
+    %orig;
+}
+
+- (void)sendAction:(SEL)action to:(id)target forEvent:(UIEvent *)event {
+    M420FireImpactHaptic();
+    %orig;
+}
+
+%end
+
+%hook UINavigationBar
+
+- (void)layoutSubviews {
+    %orig;
+    if (M420Bool(k420Enabled, YES)) {
+        self.tintColor = M420AccentColor();
+        self.translucent = YES;
+    }
+}
+
+%end
+
+%hook UISlider
+
+- (void)didMoveToWindow {
+    %orig;
+    if (M420Bool(k420Enabled, YES)) {
+        self.minimumTrackTintColor = M420AccentColor();
+    }
+}
+
+%end
+
+%hook UIImageView
+
+- (void)layoutSubviews {
+    %orig;
+    if (!M420Bool(k420Enabled, YES)) return;
+
+    CGFloat w = self.bounds.size.width;
+    CGFloat h = self.bounds.size.height;
+    if (w >= 44.0 && w <= 390.0 && fabs(w - h) < 2.0) {
+        if (self.layer.cornerRadius != w / 2.0) {
+            NSInteger mode = M420Int(k420CoverRadiusMode, 0);
+            CGFloat r = (w > 180.0) ? 14.0 : 9.0;
+            if (mode == 1) r = (w > 180.0) ? 20.0 : 12.0;
+            else if (mode == 2) r = 4.0;
+            self.layer.cornerRadius = r;
+            self.layer.cornerCurve = kCACornerCurveContinuous;
+            self.clipsToBounds = YES;
+        }
+    }
+}
+
+%end
