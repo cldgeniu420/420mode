@@ -7,27 +7,35 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: macos-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Theos
-        uses: theos/setup-theos@v1
-        with:
-          sdk-version: '16.5'
+      - name: Install build tools
+        run: brew install ldid dpkg
+
+      - name: Setup Theos and iOS SDKs
+        run: |
+          THEOS_DIR="$HOME/theos"
+          echo "THEOS=$THEOS_DIR" >> "$GITHUB_ENV"
+          git clone --recursive --depth 1 https://github.com/theos/theos.git "$THEOS_DIR"
+          git clone --depth 1 https://github.com/theos/sdks.git /tmp/theos-sdks
+          mkdir -p "$THEOS_DIR/sdks"
+          cp -r /tmp/theos-sdks/*.sdk "$THEOS_DIR/sdks/"
 
       - name: Build rootless deb & dylib
         run: make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
 
-      - name: Upload .deb
-        uses: actions/upload-artifact@v4
-        with:
-          name: 420mode-deb
-          path: packages/*.deb
+      - name: Collect artifacts
+        run: |
+          mkdir -p dist
+          cp packages/*.deb dist/ || true
+          find .theos/obj -name "*.dylib" -exec cp {} dist/ \;
+          ls -la dist
 
-      - name: Upload .dylib (for ESign / Feather)
+      - name: Upload 420mode (.deb & .dylib)
         uses: actions/upload-artifact@v4
         with:
-          name: 420mode-dylib
-          path: .theos/obj/**/*.dylib
+          name: 420mode-build
+          path: dist/*
