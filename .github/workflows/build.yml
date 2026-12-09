@@ -15,14 +15,14 @@ jobs:
       - name: Install build tools
         run: brew install ldid dpkg
 
-      - name: Setup Theos and iOS SDKs
+      - name: Setup Theos and iOS SDK
         run: |
           THEOS_DIR="$HOME/theos"
           echo "THEOS=$THEOS_DIR" >> "$GITHUB_ENV"
           git clone --recursive --depth 1 https://github.com/theos/theos.git "$THEOS_DIR"
-          git clone --depth 1 https://github.com/theos/sdks.git /tmp/theos-sdks
           mkdir -p "$THEOS_DIR/sdks"
-          cp -r /tmp/theos-sdks/*.sdk "$THEOS_DIR/sdks/"
+          curl -fSL "https://github.com/theos/sdks/releases/latest/download/iPhoneOS16.5.sdk.tar.xz" -o /tmp/iPhoneOS16.5.sdk.tar.xz
+          tar -xf /tmp/iPhoneOS16.5.sdk.tar.xz -C "$THEOS_DIR/sdks"
 
       - name: Build rootless deb & dylib
         run: make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
@@ -31,7 +31,7 @@ jobs:
         run: |
           mkdir -p dist
           cp packages/*.deb dist/ || true
-          find .theos/obj -name "*.dylib" -exec cp {} dist/ \;
+          find .theos/obj -maxdepth 3 -name "*.dylib" -exec cp -f {} dist/ \;
           ls -la dist
 
       - name: Upload 420mode (.deb & .dylib)
